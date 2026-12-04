@@ -1,0 +1,95 @@
+
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (!response.ok) {
+                        throw new Error(`HTTP error! status: ${response.status}`);
+                    }
+
+                    const data = await response.json();
+                    const candidate = data?.candidates?.[0];
+                    const responseText = candidate?.content?.parts?.[0]?.text;
+
+                    if (responseText) {
+                        return responseText;
+                    } else {
+                        throw new Error("Resposta vazia da API");
+                    }
+                } catch (error) {
+                    if (attempt === delays.length) {
+                        throw error;
+                    }
+                    await new Promise(resolve => setTimeout(resolve, delays[attempt]));
+                }
+            }
+        }
+
+        // Envio do formulário de chat
+        chatForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (isWaitingResponse) return;
+
+            const message = userInputEl.value.trim();
+            if (!message) return;
+
+            // Resetar input
+            userInputEl.value = '';
+            userInputEl.style.height = 'auto';
+            
+            // Fechar menu mobile se estiver aberto
+            closeSidebar();
+
+            // Renderizar mensagem do usuário
+            appendMessage('user', message, true);
+
+            // Bloquear envios simultâneos
+            isWaitingResponse = true;
+            sendBtn.disabled = true;
+            showTypingIndicator();
+
+            try {
+                const reply = await fetchGeminiResponse(message);
+                removeTypingIndicator();
+                appendMessage('model', reply, true);
+            } catch (err) {
+                removeTypingIndicator();
+                const fallbackMsg = "Ops! Tive uma pequena instabilidade na conexão agora. 😕 Respire fundo e tente enviar sua pergunta novamente em alguns instantes!";
+                appendMessage('model', fallbackMsg, false);
+                showToast('Erro ao conectar com o Mentor IA. Tente novamente.', 'error');
+            } finally {
+                isWaitingResponse = false;
+                sendBtn.disabled = false;
+                userInputEl.focus();
+            }
+        });
+
+        // Acionar prompt rápido pelos botões de sugestão
+        function useQuickPrompt(promptText) {
+            if (isWaitingResponse) return;
+            userInputEl.value = promptText;
+            chatForm.dispatchEvent(new Event('submit'));
+        }
+
+        // Limpar histórico da sessão atual
+        clearChatBtn.addEventListener('click', () => {
+            if (isWaitingResponse) return;
+            conversationHistory = [];
+            chatMessagesEl.innerHTML = '';
+            renderWelcomeMessage();
+            showToast('Nova sessão de mentoria iniciada!', 'info');
+        });
+
+        /**
+         * ============================================================================
+         * 6. INICIALIZAÇÃO DA APLICAÇÃO
+         * ============================================================================
+         */
+        window.addEventListener('DOMContentLoaded', () => {
+            initTheme();
+            updatePomodoroDisplay();
+            renderTodos();
+            renderWelcomeMessage();
+        });
+    </script>
+</body>
+</html>
